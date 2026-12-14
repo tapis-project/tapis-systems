@@ -7,7 +7,7 @@ import java.time.Instant;
  * Credentials are tied to a specific system and Tapis user.
  * Includes login user associated with the credential (host_login_user).
  *
- * Systems service maintains the mapping of Tapis user to has login user if there is one (login_user_mapping)
+ * Systems service maintains the mapping of Tapis user to host login user if there is one (login_user_mapping)
  * Systems stores attributes related to TMS_KEYS: tms_login_user, tms_resource_provider, tms_resource_provider_account
  *
  * If a System has a static effectiveUserId then there will be no mapping to either login_user_mapping or tms_login_user.
@@ -46,9 +46,9 @@ public class CredentialInfo
   private final boolean isStatic; // Indicates if record is for the static or dynamic effectiveUserId case.
 
   private final String loginUserMapping; // For case of dynamic effectiveUserId, this is an optional mapping to host login user.
-  private final String tmsLoginUser; // TODO Host login user as provided by TMS credential server.
-  private final String tmsResourceProvider; // TODO Resource provider (such as tacc) associated with the credential.
-  private final String tmsResourceProviderAccount; // TODO Resource provider account (such as someuser@tacc.utexas.edu) associated with the credential.
+  private final String tmsLoginUser; // Host login user as provided by TMS credential server.
+  private final String tmsResourceProvider; // Resource provider (such as tacc) associated with the credential.
+  private final String tmsResourceProviderAccount; // Resource provider account (such as someuser@tacc.utexas.edu) associated with the credential.
   private String hostLoginUser; // Username used when connecting to host
   private boolean hasCredentials; // Indicates if system has credentials registered for the current defaultAuthnMethod
   private boolean hasPassword; // Indicates if credentials for PASSWORD have been registered.

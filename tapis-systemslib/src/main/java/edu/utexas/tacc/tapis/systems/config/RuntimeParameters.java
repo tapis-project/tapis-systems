@@ -1,17 +1,14 @@
 package edu.utexas.tacc.tapis.systems.config;
 
 import java.text.NumberFormat;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Random;
-import java.util.Set;
 import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -27,8 +24,6 @@ import edu.utexas.tacc.tapis.shared.providers.email.enumeration.EmailProviderTyp
 import edu.utexas.tacc.tapis.shared.utils.TapisUtils;
 import edu.utexas.tacc.tapis.systems.service.SystemsServiceImpl;
 import edu.utexas.tacc.tapis.systems.utils.LibUtils;
-
-import static edu.utexas.tacc.tapis.systems.model.Credential.SECRETS_MASK;
 
 /* This class contains the complete and effective set of runtime parameters
  * for this service.  Each service has it own version of this file that
@@ -105,7 +100,6 @@ public final class RuntimeParameters implements EmailClientParameters
 
   // Service base URLs - tenants, Security Kernel
   private String tenantsSvcURL;
-  private String skSvcURL;
 
   // Mail configuration.
   private EmailProviderType emailProviderType;
@@ -140,10 +134,6 @@ public final class RuntimeParameters implements EmailClientParameters
   // TMS parameters
   private boolean tmsEnabled = false;
   private String tmsServerUrl;
-  private String tmsTenant;
-  private String tmsClientId;
-  private String tmsClientSecret;
-  private Set<String> tmsAllowedTenants = Collections.emptySet();
 
   /* ********************************************************************** */
   /*                              Constructors                              */
@@ -160,7 +150,7 @@ public final class RuntimeParameters implements EmailClientParameters
     // --------------------- Get shared Input Parameters using shared code ---------------------
     // Get the input parameter values from resource file and environment.
     TapisInput tapisInput = new TapisInput(TapisConstants.SERVICE_NAME_SYSTEMS);
-    Properties inputProperties = null;
+    Properties inputProperties;
     try { inputProperties = tapisInput.getInputParameters(); }
     catch (TapisException e)
     {
@@ -262,22 +252,22 @@ public final class RuntimeParameters implements EmailClientParameters
       try {tmsEnabled = Boolean.parseBoolean(parm);}
       catch (Exception e)
       {
-        String msg = MsgUtils.getMsg("TAPIS_SERVICE_PARM_INITIALIZATION_FAILED",
-                                     TapisConstants.SERVICE_NAME_SYSTEMS, "TAPIS_TMS_ENALBED", e.getMessage());
+        String msg = MsgUtils.getMsg("TAPIS_SERVICE_PARM_INITIALIZATION_FAILED", TapisConstants.SERVICE_NAME_SYSTEMS,
+                                     "TAPIS_TMS_ENABLED", e.getMessage());
         _log.error(msg, e);
         throw new TapisRuntimeException(msg, e);
       }
     }
     parm = inputProperties.getProperty(EnvVar2.TAPIS_TMS_SERVER_URL.getEnvName());
     if (!StringUtils.isBlank(parm)) setTmsServerUrl(parm);
-    parm = inputProperties.getProperty(EnvVar2.TAPIS_TMS_TENANT.getEnvName());
-    if (!StringUtils.isBlank(parm)) setTmsTenant(parm);
-    parm = inputProperties.getProperty(EnvVar2.TAPIS_TMS_CLIENT_ID.getEnvName());
-    if (!StringUtils.isBlank(parm)) setTmsClientId(parm);
-    parm = inputProperties.getProperty(EnvVar2.TAPIS_TMS_CLIENT_SECRET.getEnvName());
-    if (!StringUtils.isBlank(parm)) setTmsClientSecret(parm);
-    parm = inputProperties.getProperty(EnvVar2.TAPIS_TMS_ALLOWED_TENANTS.getEnvName());
-    if (!StringUtils.isBlank(parm)) setTmsAllowedTenants(parm);
+    // If TMS enabled check that URL at least has a chance of working
+    if (tmsEnabled && !Strings.CI.startsWith(tmsServerUrl, "http"))
+    {
+      String msg = MsgUtils.getMsg("TAPIS_SERVICE_PARM_INITIALIZATION_FAILED", TapisConstants.SERVICE_NAME_SYSTEMS,
+                                   "TAPIS_TMS_SERVER_URL", "Invalid TMS Server URL");
+      System.out.println(LibUtils.getMsg("SYSLIB_INIT_TMS_URL_ERR", tmsServerUrl));
+      throw new TapisRuntimeException(msg);
+    }
 
     // --------------------- Site on which we are running ----------------------------
     // Site is required. Throw runtime exception if not found.
@@ -481,7 +471,6 @@ public final class RuntimeParameters implements EmailClientParameters
         _log.error(msg, e);
         throw new TapisRuntimeException(msg, e);
       }
-
   }
 
   /**
@@ -526,8 +515,6 @@ public final class RuntimeParameters implements EmailClientParameters
     buf.append("\n------- Base Service URLs --------------------------");
     buf.append("\ntapis.svc.tenants.url: ");
     buf.append(tenantsSvcURL);
-    buf.append("\ntapis.svc.sk.url: ");
-    buf.append(skSvcURL);
 
     buf.append("\n------- Globus Client Id ----------------------");
     buf.append("\ntapis.globus.client.id: ");
@@ -536,17 +523,8 @@ public final class RuntimeParameters implements EmailClientParameters
     buf.append("\n------- TMS Configuration ----------------------");
     buf.append("\ntapis.tms.enabled: ");
     buf.append(tmsEnabled);
-    buf.append("\ntapis.tms.allowed.tenants: ");
-    buf.append(String.join(",", tmsAllowedTenants));
     buf.append("\ntapis.tms.server.url: ");
     buf.append(tmsServerUrl);
-    buf.append("\ntapis.tms.tenant: ");
-    buf.append(tmsTenant);
-    buf.append("\ntapis.tms.client.id: ");
-    buf.append(tmsClientId);
-    buf.append("\ntapis.tms.client.secret: ");
-    String tmsSecretStr = StringUtils.isBlank(tmsClientSecret) ? tmsClientSecret : SECRETS_MASK;
-    buf.append(tmsSecretStr);
 
     buf.append("\n------- Email Configuration -----------------------");
     buf.append("\ntapis.mail.provider: ");
@@ -690,9 +668,6 @@ public final class RuntimeParameters implements EmailClientParameters
   public String getTenantsSvcURL() { return tenantsSvcURL; }
   private void setTenantsSvcURL(String url) {tenantsSvcURL = url; }
 
-  public String getSkSvcURL() { return skSvcURL; }
-  private void setSkSvcURL(String url) {skSvcURL = url; }
-
   public String getInstanceName() { return instanceName; }
   private void setInstanceName(String name) { this.instanceName = name; }
 
@@ -703,7 +678,6 @@ public final class RuntimeParameters implements EmailClientParameters
   private void setMigrateJobApply(boolean b) { migrateJobApply = b; }
 
   public int getDbMeterMinutes() { return dbMeterMinutes; }
-
   private void setDbMeterMinutes(int dbMeterMinutes) { this.dbMeterMinutes = dbMeterMinutes; }
 
   public EmailProviderType getEmailProviderType() { return emailProviderType; }
@@ -751,14 +725,6 @@ public final class RuntimeParameters implements EmailClientParameters
   public boolean getTmsEnalbed() { return tmsEnabled; }
   public String getTmsServerUrl() { return tmsServerUrl; }
   private void setTmsServerUrl(String s) {tmsServerUrl = s; }
-  public String getTmsTenant() { return tmsTenant; }
-  private void setTmsTenant(String s) {tmsTenant = s; }
-  public String getTmsClientId() { return tmsClientId; }
-  private void setTmsClientId(String s) {tmsClientId = s; }
-  public String getTmsClientSecret() { return tmsClientSecret; }
-  private void setTmsClientSecret(String s) {tmsClientSecret = s; }
-  public Set<String> getTmsAllowedTenants() { return tmsAllowedTenants; }
-  public void setTmsAllowedTenants(String s) { processTmsAllowedTenantsParm(s); } // public for use in testing
 
   /* ********************************************************************** */
   /*                            Private Methods                             */
@@ -804,14 +770,6 @@ public final class RuntimeParameters implements EmailClientParameters
     return addresses;
   }
 
-  /*
-   * Given a list of comma separated tenants, create a set of tenants
-   */
-  private void processTmsAllowedTenantsParm(String s)
-  {
-    tmsAllowedTenants = new HashSet<>(Arrays.asList(COMMASPLIT_PATTERN.split(s)));
-  }
-
   /**
    * Check for input parameters set using system properties and environment variables
    * This method does not read a properties file.
@@ -849,11 +807,7 @@ public final class RuntimeParameters implements EmailClientParameters
     TAPIS_GLOBUS_CLIENT_ID("tapis.globus.client.id"),
     TAPIS_SVC_MAINTENANCE_INTERVAL("tapis.svc.maintenance.interval"),
     TAPIS_TMS_ENABLED("tapis.tms.enabled"),
-    TAPIS_TMS_SERVER_URL("tapis.tms.server.url"),
-    TAPIS_TMS_TENANT("tapis.tms.tenant"),
-    TAPIS_TMS_CLIENT_ID("tapis.tms.client.id"),
-    TAPIS_TMS_CLIENT_SECRET("tapis.tms.client.secret"),
-    TAPIS_TMS_ALLOWED_TENANTS("tapis.tms.allowed.tenants");
+    TAPIS_TMS_SERVER_URL("tapis.tms.server.url");
     private final String _envName;
     EnvVar2(String envName) {
       _envName = envName;

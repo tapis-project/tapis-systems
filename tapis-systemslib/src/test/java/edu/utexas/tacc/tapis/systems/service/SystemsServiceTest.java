@@ -2100,8 +2100,6 @@ public class SystemsServiceTest
   @Test(enabled = true)
   public void testTMSKeys() throws Exception
   {
-    // Update config to allow TMS keys in dev and tacc tenants
-    RuntimeParameters.getInstance().setTmsAllowedTenants(tenantName + ",tacc");
     // -------------------------------------------------------------
     // Test direct calls to the TMS server
     // -------------------------------------------------------------
@@ -2241,12 +2239,164 @@ public class SystemsServiceTest
     System.out.println("TMS getPubKey public key: " + tmsPublicKey);
     System.out.println("TMS getPubKey result_code: " + resultCodeStr);
     System.out.println("TMS getPubKey result_msg: " + resultMsgStr);
+  }
+
+  // TODO *********************************************************************************
+  // TODO *********************************************************************************
+  // TODO *********************************************************************************
+  // Test TMS keys through the Systems and Files service
+  // Test creating, reading and (TODO using) a TMS ssh key-pair.
+  // - check that required env settings are in place
+  // - Create a Tapis system for use with TMS keys
+  // - Register TMS keys for the Tapis system
+  // - Login to the Tapis system using TMS keys
+  // - List files on the Tapis system
+  @Test(enabled = true)
+  public void testTapisTMSKeys() throws Exception
+  {
+    // -------------------------------------------------------------
+    // Test direct calls to the TMS server
+    // -------------------------------------------------------------
+    // Get env variables to make sure we are configured for this test
+    String tmsBaseUrl = System.getenv(TMS_TEST_URL_ENV_VAR);
+    String tmsUserIdentity = System.getenv(TMS_TEST_TAPIS_TMS_IDENTITY_ENV_VAR);
+    String tmsClientId = System.getenv(TMS_TEST_TAPIS_CLIENT_ID_ENV_VAR);
+    String tmsClientKey = System.getenv(TMS_TEST_TAPIS_CLIENT_SECRET_ENV_VAR);
+    String tmsTestHost = System.getenv(TMS_TEST_TAPIS_HOST_ENV_VAR);
+    String tmsTestHostAcct = System.getenv(TMS_TEST_TAPIS_HOST_ACCT_ENV_VAR);
+    String tmsTestRP = System.getenv(TMS_TEST_TAPIS_RP_ENV_VAR);
+    String tmsTestRPAcct = System.getenv(TMS_TEST_TAPIS_RP_ACCT_ENV_VAR);
+    if (StringUtils.isBlank(tmsBaseUrl)) Assert.fail("Missing environment variable. Please set env var: " + TMS_TEST_URL_ENV_VAR);
+    if (StringUtils.isBlank(tmsUserIdentity)) Assert.fail("Missing environment variable. Please set env var: " + TMS_TEST_TAPIS_TMS_IDENTITY_ENV_VAR);
+    if (StringUtils.isBlank(tmsClientId)) Assert.fail("Missing environment variable. Please set env var: " + TMS_TEST_TAPIS_CLIENT_ID_ENV_VAR);
+    if (StringUtils.isBlank(tmsClientKey)) Assert.fail("Missing environment variable. Please set env var: " + TMS_TEST_TAPIS_CLIENT_SECRET_ENV_VAR);
+    if (StringUtils.isBlank(tmsTestHost)) Assert.fail("Missing environment variable. Please set env var: " + TMS_TEST_TAPIS_HOST_ENV_VAR);
+    if (StringUtils.isBlank(tmsTestHostAcct)) Assert.fail("Missing environment variable. Please set env var: " + TMS_TEST_TAPIS_HOST_ACCT_ENV_VAR);
+    if (StringUtils.isBlank(tmsTestRP)) Assert.fail("Missing environment variable. Please set env var: " + TMS_TEST_TAPIS_RP_ENV_VAR);
+    if (StringUtils.isBlank(tmsTestRPAcct)) Assert.fail("Missing environment variable. Please set env var: " + TMS_TEST_TAPIS_RP_ACCT_ENV_VAR);
+    String privateKeyMasked;
+    String respBodyStr;
+    // ====================================
+    // Call TMS server to get version
+    // ====================================
+    // Build the request and make the call
+    String urlGetVersion = String.format("%s/%s", tmsBaseUrl, TMS_GETVERSION_ENDPOINT);
+    Request request = new Request.Builder().url(urlGetVersion).build();
+    Call call = httpClient.newCall(request);
+    // Use try-with-resources to auto-close the response.
+    try (okhttp3.Response response = call.execute())
+    {
+      Assert.assertNotNull(response);
+      Assert.assertNotNull(response.body());
+      respBodyStr = response.body().string();
+      Assert.assertFalse(StringUtils.isBlank(respBodyStr));
+      System.out.println("TMS getVersion response body: " + respBodyStr);
+      // If response status code is not 200 it is an error
+      Assert.assertEquals(response.code(), 200, "Unable to get version");
+    }
+    // ====================================
+    // Call TMS credential server to generate the keypair and fingerprint
+    // ====================================
+    // Example test data:
+    //    tmsServerReqUrl = "https://tms-server-stage.tacc.utexas.edu:3000/v1/tms/pubkeys/creds";
+    //    tmsTenant = "test";
+    //    tmsClientId = "testclient1";
+    //    tmsClientSecret = "secret1";
+    //    String tmsIdentity = "someuser1@eid.utexas.edutestuser1";
+    //    String tmsRP = "tacc1";
+    //    String tmsRPAcct = "someuser1@tacc.utexas.edu";
+    //    String tmsHost = "stampede3";
+    //    String tmsHostAccount = "someuser1";
+    int numUses = -1;
+    int ttlMinutes = -1;
+    String urlCreateKeyPair = String.format("%s/%s", tmsBaseUrl, TMS_CREATEKEYS_ENDPOINT);
+    // Build the request
+    var tmsRequest = new CredUtils.TmsRequest(tmsUserIdentity, tmsTestRP, tmsTestRPAcct, tmsTestHost, tmsTestHostAcct,
+            TMS_KEY_TYPE_ED25519, numUses, ttlMinutes);
+    String reqJsonStr = TapisGsonUtils.getGson(true).toJson(tmsRequest);
+    RequestBody body = RequestBody.create(reqJsonStr, MediaType.parse("application/json"));
+    Request.Builder requestBuilder = new Request.Builder().url(urlCreateKeyPair).post(body);
+    // Add headers for tenant, client id and client secret
+    request = requestBuilder.addHeader("X-TMS-CLIENT-ID", tmsClientId)
+            .addHeader("X-TMS-CLIENT-SECRET", tmsClientKey)
+            .build();
+    call = httpClient.newCall(request);
+    // Use try-with-resources to auto-close the response.
+    try (okhttp3.Response response = call.execute())
+    {
+      Assert.assertNotNull(response);
+      Assert.assertNotNull(response.body());
+      respBodyStr = response.body().string();
+      Assert.assertFalse(StringUtils.isBlank(respBodyStr));
+      System.out.println("TMS createKeyPair response body: " + respBodyStr);
+      // If response status code is not in the 200 range it is an error
+      int httpRespCode = response.code();
+      Assert.assertTrue(httpRespCode >= 200 && httpRespCode < 300, "Unable to create key-pair");
+    }
+    JsonObject respBodyJson = TapisGsonUtils.getGson().fromJson(respBodyStr, JsonObject.class);
+    var privateKeyObj = respBodyJson.get("private_key");
+    var publicKeyObj = respBodyJson.get("public_key");
+    var publicKeyFingerprintObj = respBodyJson.get("public_key_fingerprint");
+    // If any are null it is an error
+    Assert.assertNotNull(privateKeyObj);
+    Assert.assertNotNull(publicKeyObj);
+    Assert.assertNotNull(publicKeyFingerprintObj);
+    String tmsPrivateKey = privateKeyObj.getAsString();
+    String tmsPublicKey = publicKeyObj.getAsString();
+    String tmsPublicKeyFingerprint = publicKeyFingerprintObj.getAsString();
+    privateKeyMasked = StringUtils.isBlank(tmsPrivateKey) ? null : SECRETS_MASK;
+    // If any are empty it is an error
+    Assert.assertFalse(StringUtils.isBlank(tmsPublicKey));
+    Assert.assertFalse(StringUtils.isBlank(tmsPrivateKey));
+    Assert.assertFalse(StringUtils.isBlank(tmsPublicKeyFingerprint));
+    System.out.println("TMS keypair public key: " + tmsPublicKey);
+    System.out.println("TMS keypair private key: " + privateKeyMasked);
+    System.out.println("TMS keypair fingerprint: " + tmsPublicKeyFingerprint);
+
+    // ====================================
+    // Call TMS server to fetch the public key for the keypair generated above
+    // ====================================
+    String urlGetPubKey = String.format("%s/%s", tmsBaseUrl, TMS_GETPUBKEY_ENDPOINT);
+    // Build the request
+    var tmsGetPubKeyRequest = new TmsGetPubKeyRequest(tmsTestHostAcct, "1111", tmsTestHost, tmsPublicKeyFingerprint, TMS_KEY_TYPE_ED25519);
+    reqJsonStr = TapisGsonUtils.getGson(true).toJson(tmsGetPubKeyRequest);
+    body = RequestBody.create(reqJsonStr, MediaType.parse("application/json"));
+    requestBuilder = new Request.Builder().url(urlGetPubKey).post(body);
+    request = requestBuilder.build();
+    call = httpClient.newCall(request);
+    // Use try-with-resources to auto-close the response.
+    try (okhttp3.Response response = call.execute())
+    {
+      Assert.assertNotNull(response);
+      Assert.assertNotNull(response.body());
+      respBodyStr = response.body().string();
+      Assert.assertFalse(StringUtils.isBlank(respBodyStr));
+      System.out.println("TMS getPubKey response body: " + respBodyStr);
+      // If response status code is not 200 it is an error
+      Assert.assertEquals(response.code(), 200, "Unable to get public key");
+    }
+    respBodyJson = TapisGsonUtils.getGson().fromJson(respBodyStr, JsonObject.class);
+    var resultCode = respBodyJson.get("result_code");
+    var resultMsg = respBodyJson.get("result_msg");
+    publicKeyObj = respBodyJson.get("public_key");
+    // If any are null it is an error
+    Assert.assertNotNull(resultCode);
+    Assert.assertNotNull(resultMsg);
+    Assert.assertNotNull(publicKeyObj);
+    tmsPublicKey = publicKeyObj.getAsString();
+    String resultMsgStr = resultMsg.getAsString();
+    String resultCodeStr = resultCode.getAsString();
+    // If any are empty it is an error
+    Assert.assertFalse(StringUtils.isBlank(tmsPrivateKey));
+    Assert.assertFalse(StringUtils.isBlank(resultMsgStr));
+    Assert.assertFalse(StringUtils.isBlank(resultCodeStr));
+    System.out.println("TMS getPubKey public key: " + tmsPublicKey);
+    System.out.println("TMS getPubKey result_code: " + resultCodeStr);
+    System.out.println("TMS getPubKey result_msg: " + resultMsgStr);
     // TODO *********************************************************************************
     // TODO *********************************************************************************
     // TODO *********************************************************************************
-//TODO
 //    // -------------------------------------------------------------
-//    // Test use of TMS keys through the Systems and Files service
 //    // -------------------------------------------------------------
 //    // Create a system for use with TMS, must have a dynamic effectiveUserId, so effUsr = apiUserId
 //    TSystem sys0 = systems[41];

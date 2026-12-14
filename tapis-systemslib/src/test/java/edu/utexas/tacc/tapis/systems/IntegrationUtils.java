@@ -115,6 +115,15 @@ public final class IntegrationUtils
   public static final String TMS_TEST_HOST_ENV_VAR = "TMS_TEST_HOST";
   public static final String TMS_TEST_HOST_ACCT_ENV_VAR = "TMS_TEST_HOST_ACCT";
 
+  // TODO: Settings for Tapis TMS test
+  public static final String TMS_TEST_TAPIS_CLIENT_ID_ENV_VAR = "TMS_TEST_CLIENT_ID";
+  public static final String TMS_TEST_TAPIS_CLIENT_SECRET_ENV_VAR = "TMS_TEST_CLIENT_SECRET";
+  public static final String TMS_TEST_TAPIS_TMS_IDENTITY_ENV_VAR = "TMS_TEST_TMS_IDENTITY";
+  public static final String TMS_TEST_TAPIS_RP_ENV_VAR = "TMS_TEST_RP";
+  public static final String TMS_TEST_TAPIS_RP_ACCT_ENV_VAR = "TMS_TEST_RP_ACCT";
+  public static final String TMS_TEST_TAPIS_HOST_ENV_VAR = "TMS_TEST_HOST";
+  public static final String TMS_TEST_TAPIS_HOST_ACCT_ENV_VAR = "TMS_TEST_HOST_ACCT";
+
   public static final String TMS_GETVERSION_ENDPOINT = "v1/tms/version";
 
   public static final String sysNamePrefix = "TestSys";
