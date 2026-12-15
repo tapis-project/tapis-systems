@@ -2,7 +2,6 @@ package edu.utexas.tacc.tapis.systems.model;
 
 import org.apache.commons.lang3.StringUtils;
 import edu.utexas.tacc.tapis.systems.model.TSystem.AuthnMethod;
-import static edu.utexas.tacc.tapis.systems.model.Credential.SECRETS_MASK;
 
 /*
  * Class representing object returned when caller (Files or Jobs) requests credentials.

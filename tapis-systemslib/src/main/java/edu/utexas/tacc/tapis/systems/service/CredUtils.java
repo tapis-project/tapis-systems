@@ -14,7 +14,6 @@ import javax.ws.rs.NotFoundException;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.core.Response;
 
-import edu.utexas.tacc.tapis.systems.model.*;
 import org.apache.commons.lang3.EnumUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
@@ -53,11 +52,12 @@ import edu.utexas.tacc.tapis.systems.client.gen.model.AuthnEnum;
 import edu.utexas.tacc.tapis.systems.config.RuntimeParameters;
 import edu.utexas.tacc.tapis.systems.dao.SystemsDao;
 import edu.utexas.tacc.tapis.systems.model.CredentialInfo.SyncStatus;
-import edu.utexas.tacc.tapis.systems.utils.LibUtils;
 import edu.utexas.tacc.tapis.systems.model.TSystem.AuthnMethod;
 import edu.utexas.tacc.tapis.systems.model.TSystem.SystemOperation;
 import edu.utexas.tacc.tapis.systems.model.TSystem.SystemType;
+import edu.utexas.tacc.tapis.systems.utils.LibUtils;
 import edu.utexas.tacc.tapis.tenants.client.gen.model.Tenant;
+import edu.utexas.tacc.tapis.systems.model.*;
 
 import static edu.utexas.tacc.tapis.systems.model.TSystem.APIUSERID_VAR;
 import static edu.utexas.tacc.tapis.systems.model.Credential.SK_KEY_ACCESS_KEY;
@@ -107,6 +107,8 @@ public class CredUtils
   public static boolean tmsEnabled = false;
   private static String tmsServerUrl;
   private static String tmsServerReqUrl;
+  private static String tmsClientId;
+  private static String tmsClientSecret;
 
   // Use HK2 to inject singletons
   @Inject
@@ -237,6 +239,9 @@ public class CredUtils
     RuntimeParameters runtimeParms = RuntimeParameters.getInstance();
     tmsEnabled = runtimeParms.getTmsEnalbed();
     tmsServerUrl = runtimeParms.getTmsServerUrl();
+    tmsClientId = runtimeParms.getTmsClientId();
+    tmsClientSecret = runtimeParms.getTmsClientSecret();
+    if (tmsClientSecret!=null) tmsClientSecret = tmsClientSecret.trim();
     // If enabled, do some validation of config
     if (tmsEnabled)
     {
@@ -246,10 +251,31 @@ public class CredUtils
         System.out.println(LibUtils.getMsg("SYSLIB_INIT_TMS_URL_ERR", tmsServerUrl));
         tmsEnabled = false;
       }
+      // Check that secret is configured
+      if (StringUtils.isBlank(tmsClientSecret))
+      {
+        System.out.println(LibUtils.getMsg("SYSLIB_INIT_TMS_NO_SECRET_ERR"));
+        tmsEnabled = false;
+      }
+    }
+    // String to log for secret, if it is set log the first and last 3 characters of the string
+    String tmsClientSecretMasked = "";
+    if (!StringUtils.isBlank(tmsClientSecret))
+    {
+      // Secret is set.
+      int secretLen = tmsClientSecret.length();
+      // Make sure we have enough characters so we mask at least a few characters
+      if (secretLen > 10)
+      {
+        tmsClientSecretMasked =
+              String.format("%s***%s", tmsClientSecret.substring(0, 3), tmsClientSecret.substring(secretLen - 3));
+      }
+      else tmsClientSecretMasked = SECRETS_MASK;
     }
     tmsServerReqUrl = String.format("%s/%s", tmsServerUrl, TMS_CREATEKEYS_ENDPOINT);
     // Log final result
-    System.out.println(LibUtils.getMsg("SYSLIB_INIT_TMS_CFG", tmsEnabled, tmsServerUrl));
+    System.out.println(LibUtils.getMsg("SYSLIB_INIT_TMS_CFG", tmsEnabled, tmsServerUrl, tmsClientId,
+          tmsClientSecretMasked));
   }
 
   /**
@@ -1428,14 +1454,16 @@ public class CredUtils
      }
      // TODO Determine tmsMode
      // TODO Hard code to implicit for now, so we can test
-     TmsModeType tmsMode = TmsModeType.IMPLICIT_TRUST;
-//     try { tmsMode = TmsModeType.valueOf(sysTenant.getTmsMode()); }
-//     catch (IllegalArgumentException e)
-//     {
-//       msg = LibUtils.getMsgAuth("SYSLIB_CRED_TMS_KEYS_MODE_UNKNOWN", rUser, sysTenant.getTenantId(), sysId, sysTenant.getTmsMode());
-//       log.error(msg, e);
-//       throw new BadRequestException(msg, e);
-//     }
+     // TODO String tmsModeStr = sysTenant.getTmsMode();
+     String tmsModeStr = TmsModeType.IMPLICIT_TRUST.name(); // TODO
+     TmsModeType tmsMode;
+     try { tmsMode = TmsModeType.valueOf(tmsModeStr); }
+     catch (IllegalArgumentException e)
+     {
+       msg = LibUtils.getMsgAuth("SYSLIB_CRED_TMS_KEYS_MODE_UNKNOWN", rUser, sysTenant.getTenantId(), sysId, tmsModeStr);
+       log.error(msg, e);
+       throw new BadRequestException(msg, e);
+     }
      // Check if TMS is supported for the tenant. Not all tenants are allowed to create TMS credentials
      if (SystemsServiceImpl.TmsModeType.UNSUPPORTED.equals(tmsMode))
      {
@@ -1506,7 +1534,7 @@ public class CredUtils
     String tmsHostAccount = credTargetUser;
     int numUses = -1;
     int ttlMinutes = -1;
-    // TODO
+    // TODO For now use pre-seeded test data
     String tmsClientId = "testclient1"; // TODO
     String tmsClientSecret = "secret1"; // TODO
     // TODO Build the request
