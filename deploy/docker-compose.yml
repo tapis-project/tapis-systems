@@ -1,15 +1,13 @@
 ---
-version: "3"
-
 volumes:
   tapis-sys-pgdata:
 
 services:
   tapis-sys-postgres:
-    image: postgres:11.4
-    container_name: tapis_sys_postgres
+    image: postgres:19
+    container_name: tapis-sys-postgres-19
     labels:
-      name: tapis_sys_postgres
+      name: tapis-sys-postgres-19
     restart: always
     environment:
       - POSTGRES_USER=postgres

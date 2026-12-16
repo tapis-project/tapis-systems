@@ -1,11 +1,20 @@
 #!/bin/bash
-#set -xv
+# ----------------------------------------------------------------
+# Install a local docker-based setup for Tapis Systems
+# Starts postgres and initializes the DB
+# ----------------------------------------------------------------
+PrgName=$(basename "$0")
+# Determine absolute path to location from which we are running and change to that directory.
+RUN_DIR=$(pwd)
+PRG_RELPATH=$(dirname "$0")
+cd "$PRG_RELPATH"/. || exit
+PRG_PATH=$(pwd)
 
 SERVICE_CODE="sys"
 
-PG_PORT="5432"
+PG_PORT="5435"
 PG_ADMIN_USER="postgres"
-PG_CONTAINER="tapis_${SERVICE_CODE}_postgres"
+PG_CONTAINER="tapis-${SERVICE_CODE}-postgres-19"
 PG_USER="tapis_${SERVICE_CODE}"
 PG_SCHEMA="tapis_${SERVICE_CODE}"
 PG_DATABASE="tapis${SERVICE_CODE}db"
@@ -64,12 +73,12 @@ while [[ $# -gt 0 ]]; do
       shift # past argument
       shift # past value
       ;;
-    -*|--*)
+    -*)
       echo "Unknown option $1"
       usage
       ;;
     *)
-      echo "Unknown positional arguement $1"
+      echo "Unknown positional argument $1"
       usage
   esac
 done
