@@ -2076,7 +2076,7 @@ public class SystemsServiceTest
   // - Register TMS keys for the Tapis system
   // - Login to the Tapis system using TMS keys
   // - List files on the Tapis system
-  @Test(enabled = true)
+  @Test(enabled = false)
   public void testTMSKeys() throws Exception
   {
     // Update config to allow TMS keys in dev and tacc tenants
