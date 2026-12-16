@@ -1720,8 +1720,7 @@ public class CredUtils
               client.headObject(req);
             }
             catch (NoSuchKeyException ex) { /* This indicates credentials are valid */ }
-            // An S3 exception containing a status of 403 indicates invalid credentials?
-            catch (S3Exception e) { throw new TapisException(e.getMessage(), e); }
+            // An S3 exception containing a status of 403 indicates invalid credentials. Check for S3Exception type is below
             catch (Exception e) { throw new TapisException(e.getMessage(), e); }
           }
           catch (TapisException e)
