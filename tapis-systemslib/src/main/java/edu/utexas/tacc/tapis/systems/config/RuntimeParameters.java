@@ -133,7 +133,7 @@ public final class RuntimeParameters implements EmailClientParameters
   // TMS parameters
   private boolean tmsEnabled = false;
   private String tmsServerUrl;
-  // For now, for backward compatibility, keep tms clientId, secret and allowed tenants list.
+  // NOTE: For now, for backward compatibility, keep tms clientId, secret and allowed tenants list.
   // At some point we will want to remove them and require each Tapis tenant to have their own TMS app client.
   private String tmsClientId;
   private String tmsClientSecret;

@@ -2097,7 +2097,7 @@ public class SystemsServiceTest
   // - Register TMS keys for the Tapis system
   // - Login to the Tapis system using TMS keys
   // - List files on the Tapis system
-  @Test(enabled = false)
+  @Test(enabled = true)
   public void testTMSKeys() throws Exception
   {
     // -------------------------------------------------------------
@@ -2331,7 +2331,8 @@ public class SystemsServiceTest
       System.out.println("TMS createKeyPair response body: " + respBodyStr);
       // If response status code is not in the 200 range it is an error
       int httpRespCode = response.code();
-      Assert.assertTrue(httpRespCode >= 200 && httpRespCode < 300, "Unable to create key-pair");
+      Assert.assertTrue(httpRespCode >= 200 && httpRespCode < 300,
+              "Unable to create key-pair. Response code: " + httpRespCode);
     }
     JsonObject respBodyJson = TapisGsonUtils.getGson().fromJson(respBodyStr, JsonObject.class);
     var privateKeyObj = respBodyJson.get("private_key");

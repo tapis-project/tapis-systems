@@ -134,7 +134,7 @@ public class CredUtils
    *   - LoginUser field should not be provided for system with static effective user.
    *   - For static effUser the credTargetUser must be the same as the current effUser defined for the system
    *   - If TMS keys requested call validateTmsConfig:
-   *   - If createTmsKeys false and defaultAuthnMethod for system should not be TMS
+   *   - If createTmsKeys false then defaultAuthnMethod for system should not be TMS
    * This method is called when a user:
    *   - Registers credentials using endpoint /v3/systems/credential/<sysId>/user/<userName>
    *   - Provides credentials when creating a system using endpoint /v3/systems
@@ -254,7 +254,7 @@ public class CredUtils
       // Check that secret is configured
       if (StringUtils.isBlank(tmsClientSecret))
       {
-        System.out.println(LibUtils.getMsg("SYSLIB_INIT_TMS_NO_SECRET_ERR"));
+        System.out.println(LibUtils.getMsg("SYSLIB_INIT_TMS_SECRET_ERR"));
         tmsEnabled = false;
       }
     }
@@ -332,22 +332,22 @@ public class CredUtils
    * Optionally verify the credential. If verification fails, credentials are not registered.
    * Return null if skipping cred check, else return checked credential with validation result set
    * NOTE that credential is returned even if invalid. Caller must check Credential.getValidationResult()
-   * <p>
+   * ----
    * NOTE Return null if we skip cred check.
-   * <p>
+   * ----
    * Path to secrets in SK depend on whether effUser type is dynamic or static
-   * <p>
+   * ----
    * If the *effectiveUserId* for the system is dynamic (i.e. equal to *${apiUserId}*) then *credTargetUser* is interpreted
    * as a Tapis user and the Credential may contain the optional attribute *loginUser* which will be used to map the
    * Tapis user to a username to be used when accessing the system. If the login user is not provided then there is
    * no mapping and the Tapis user is always used when accessing the system.
    * Note that what we call the Tapis user comes from the username claim in the Tapis JWT.
-   * <p>
+   * ----
    * If the *effectiveUserId* for the system is static (i.e. not *${apiUserId}*) then *credTargetUser* is interpreted
    * as the login user to be used when accessing the host.
-   * <p>
+   * ----
    * A CredentialInfo record is created and persisted, unless skipCheck=false and the verification fails.
-   * <p>
+   * ----
    * If createTmsKeys is true then the tenant must support TMS and the system must:
    *    - be of type LINUX
    *    - have a dynamic effectiveUserId (for security reasons)
@@ -356,7 +356,7 @@ public class CredUtils
    *    - include a resource provider account
    * Some of these restrictions are for security reasons. Without these restrictions anyone could create a TMS-enabled
    *   system and login to the TMS-enabled as someone other than their Tapis user id.
-   * <p>
+   * ----
    * If createTmsKeys is false and defaultAuthnMethod for system is TMS then it is an error.
    *
    * @param rUser - ResourceRequestUser containing tenant, user and request info
@@ -380,7 +380,7 @@ public class CredUtils
 
     // For convenience and clarity use a simple wrapper method to construct a Credential from the incoming request obj.
     // This should not be the returned credential.
-    Credential cred = CredUtils.buildCred(reqCreateCred);
+    Credential cred = buildCred(reqCreateCred);
     // Extract some attributes for convenience and clarity
     String credLoginUserMapping = cred.getLoginUser(); // Host login mapping from provided credential
     String oboTenant = rUser.getOboTenantId();
@@ -1410,92 +1410,128 @@ public class CredUtils
 
   /* NOTE: This is called before the call to TMS credential server, so we do not set the tms attributes.
    *       But after this call we know that the tenant is correctly configured, and we have tmsRP and tmsRPAcct.
-   * Make sure we are configured for TMS keys and that system allows for it
+   * Make sure we are configured for TMS keys and that the system allows for it
    * Check:
-   *  - There is no login user mapping and effectiveUserId must be dynamic
-   *  - System type must allow for TMS
-   *  - We have a tenant record
-   *  - TMS is supported for tenant (tmsMode)
-   *  - RPAccount must be provided for explicit and implicit modes
-   *  - For explicit mode tmsRP must be provided
-   *  - For implicit mode tmsRP must not be provided, and it must be available from the tenant record
+   *  1. We have a tenant record
+   *  2. The Tapis site is configured for TMS
+   *  3. System type must allow for TMS
+   *  4. There is no login user mapping and effectiveUserId must be dynamic
+   *  5. TMS is supported for tenant by being in the legacy allowed list. If yes, return.
+   *  6. TMS is supported for tenant based on information from the tenant record.
+   *     a. Mode is not UNSUPPORTED
+   *     b. RPAccount is provided
+   *     c. If mode is EXPLICIT then tmsRP must be provided.
+   *     d. If mode is IMPLICIT then tmsRP must not be provided and tmsRP must be available from the tenant record
+   * NOTE: For backward compatibility we still support having a list of allowed tenants and a single TMS
+   *       client id and secret configured for Tapis. This will allow for supporting the many portals at TACC
+   *       that use TMS keys. At some point we need to set up a TMS client id and secret for each tenant.
    */
    private static void validateTmsConfig(ResourceRequestUser rUser, TSystem sys, Credential cred, String tmsRP,
-                                  String tmsRPAccount, boolean isStaticEffUsr) throws TapisException
+                                         String tmsRPAccount, boolean isStaticEffUsr)
+           throws TapisException
    {
      String msg;
      String sysId = sys.getId();
-     // TMS not supported with mapped loginUser or static eff user
-     if (!StringUtils.isBlank(cred.getLoginUser()) || isStaticEffUsr)
-     {
-       msg = LibUtils.getMsgAuth("SYSLIB_CRED_TMS_KEYS_NOT_ALLOWED", rUser, sysId, cred.getLoginUser(), isStaticEffUsr);
-       throw new BadRequestException(msg);
-     }
-     if (!SystemType.LINUX.equals(sys.getSystemType()))
-     {
-       msg = LibUtils.getMsgAuth("SYSLIB_CRED_TMS_KEYS_INVALID_SYS_TYPE", rUser, sysId, sys.getSystemType());
-       throw new BadRequestException(msg);
-     }
-     // We must have a tenant. For TMS we will need tmsMode. If mode is ImplicitTrust we will need resourceProvider name.
-     Tenant sysTenant = TenantManager.getInstance().getTenant(sys.getTenant());
+
+     // 1. Must have a tenant for getting TMS client id, mode, etc. If mode is ImplicitTrust need resourceProvider name.
      // We should always be able to get the tenant record. If this is null there is a serious problem.
-     if (sysTenant == null || StringUtils.isBlank(sysTenant.getTenantId()))
+     Tenant tenant = TenantManager.getInstance().getTenant(sys.getTenant());
+     if (tenant == null)
      {
        msg = LibUtils.getMsgAuth("SYSLIB_TENANT_RECORD_ERROR", rUser, sysId, "validateTmsConfig");
        log.error(msg);
        throw new WebApplicationException(msg);
      }
-
-     String tenantId = sysTenant.getTenantId();
+     String tenantId = tenant.getTenantId();
      if (StringUtils.isBlank(tenantId))
      {
        msg = LibUtils.getMsgAuth("SYSLIB_CRED_TMS_KEYS_TENANT_NOT_FOUND", rUser, tenantId, sysId);
        throw new BadRequestException(msg);
      }
+
+     // 2. Make sure we are configured for TMS support
+     if (!CredUtils.tmsEnabled)
+     {
+       msg = LibUtils.getMsgAuth("SYSLIB_CRED_TMS_KEYS_NOT_CFG", rUser, sysId);
+       throw new BadRequestException(msg);
+     }
+
+     // 3. System type must allow for TMS
+     if (!SystemType.LINUX.equals(sys.getSystemType()))
+     {
+       msg = LibUtils.getMsgAuth("SYSLIB_CRED_TMS_KEYS_INVALID_SYS_TYPE", rUser, sysId, sys.getSystemType());
+       throw new BadRequestException(msg);
+     }
+
+     // 4. TMS not supported with mapped loginUser or static eff user
+     if (!StringUtils.isBlank(cred.getLoginUser()) || isStaticEffUsr)
+     {
+       msg = LibUtils.getMsgAuth("SYSLIB_CRED_TMS_KEYS_NOT_ALLOWED", rUser, sysId, cred.getLoginUser(), isStaticEffUsr);
+       throw new BadRequestException(msg);
+     }
+
+     // 5. TMS is supported for tenant.
+     // If tenant not in the allowed list then validate using the tenant record.
+     // If in the legacy allowed list then we will later need to set the tmsMode to Implicit and use the globally
+     //   configured Tapis tms client.
+     // This is the last check, so if in the legacy allowed list we can simply return.
+     if (RuntimeParameters.getInstance().getTmsAllowedTenants().contains(tenantId)) return;
+
+     // Check that TMS is supported for tenant based on information from the tenant record.
+     // Tenant is not in legacy allow list, check details of tenant record.
+
+
+     // 6a. Mode is not UNSUPPORTED
      // TODO Determine tmsMode
      // TODO Hard code to implicit for now, so we can test
      // TODO String tmsModeStr = sysTenant.getTmsMode();
-     String tmsModeStr = TmsModeType.IMPLICIT_TRUST.name(); // TODO
+     String tmsModeStr = TmsModeType.IMPLICIT_TRUST.name(); // TODO - get from tenant record
      TmsModeType tmsMode;
      try { tmsMode = TmsModeType.valueOf(tmsModeStr); }
      catch (IllegalArgumentException e)
      {
-       msg = LibUtils.getMsgAuth("SYSLIB_CRED_TMS_KEYS_MODE_UNKNOWN", rUser, sysTenant.getTenantId(), sysId, tmsModeStr);
+       msg = LibUtils.getMsgAuth("SYSLIB_CRED_TMS_KEYS_MODE_UNKNOWN", rUser, tenant.getTenantId(), sysId, tmsModeStr);
        log.error(msg, e);
        throw new BadRequestException(msg, e);
      }
      // Check if TMS is supported for the tenant. Not all tenants are allowed to create TMS credentials
      if (SystemsServiceImpl.TmsModeType.UNSUPPORTED.equals(tmsMode))
      {
-       msg = LibUtils.getMsgAuth("SYSLIB_CRED_TMS_KEYS_TENANT_NOT_SUPPORTED", rUser, sysTenant.getTenantId(), sysId, tmsMode.name());
+       msg = LibUtils.getMsgAuth("SYSLIB_CRED_TMS_KEYS_TENANT_NOT_SUPPORTED", rUser, tenant.getTenantId(), sysId, tmsMode.name());
        throw new BadRequestException(msg);
      }
-     // For explicit and implicit modes RPAccount must be provided
+
+     // 6b. For explicit and implicit modes RPAccount must be provided
      if (StringUtils.isBlank(tmsRPAccount))
      {
-       msg = LibUtils.getMsgAuth("SYSLIB_CRED_TMS_KEYS_RP_ACCT_MISSING", rUser, sysTenant.getTenantId(), sysId, tmsMode.name());
+       msg = LibUtils.getMsgAuth("SYSLIB_CRED_TMS_KEYS_RP_ACCT_MISSING", rUser, tenant.getTenantId(), sysId, tmsMode.name());
        throw new BadRequestException(msg);
      }
+
+     // 6c. If mode is EXPLICIT then tmsRP must be provided.
      // If tmsMode is explicit then rpId must be provided
      if (TmsModeType.EXPLICIT_TRUST.equals(tmsMode) && StringUtils.isBlank(tmsRP))
      {
-       msg = LibUtils.getMsgAuth("SYSLIB_CRED_TMS_KEYS_RP_MISSING", rUser, sysTenant.getTenantId(), sysId, tmsMode.name());
+       msg = LibUtils.getMsgAuth("SYSLIB_CRED_TMS_KEYS_RP_MISSING", rUser, tenant.getTenantId(), sysId, tmsMode.name());
        throw new BadRequestException(msg);
      }
-     // If tmsMode is implicit then rpId must not be provided, and it must be available from the tenant record.
+
+     // 6d. If mode is IMPLICIT then tmsRP must not be provided and tmsRP must be available from the tenant record
      if (TmsModeType.IMPLICIT_TRUST.equals(tmsMode))
      {
        if (StringUtils.isNotBlank(tmsRP))
        {
-         msg = LibUtils.getMsgAuth("SYSLIB_CRED_TMS_KEYS_RP_PROVIDED", rUser, sysTenant.getTenantId(), sysId, tmsMode.name(), tmsRP);
+         msg = LibUtils.getMsgAuth("SYSLIB_CRED_TMS_KEYS_RP_PROVIDED", rUser, tenant.getTenantId(), sysId, tmsMode.name(), tmsRP);
          throw new BadRequestException(msg);
        }
        // TODO hard code to tacc for now
-// TODO       if (StringUtils.isBlank(sysTenant.getTmsResourceProvider()))
-//       {
-//         msg = LibUtils.getMsgAuth("SYSLIB_CRED_TMS_KEYS_RP_NOT_IN_TENANT", rUser, sysTenant.getTenantId(), sysId, tmsMode.name());
-//         throw new BadRequestException(msg);
-//       }
+       String tmsRP1 = "tacc";
+// TODO       if (StringUtils.isBlank(tenant.getTmsResourceProvider()))
+       if (StringUtils.isBlank(tmsRP1))
+       {
+         msg = LibUtils.getMsgAuth("SYSLIB_CRED_TMS_KEYS_RP_NOT_IN_TENANT", rUser, tenantId, sysId, tmsMode.name());
+         throw new BadRequestException(msg);
+       }
      }
    }
 
@@ -1516,7 +1552,7 @@ public class CredUtils
    * @return tms key info
    * @throws TapisException on error
    */
-  private TmsKeys createTmsKeys(ResourceRequestUser rUser, TSystem system, String credTargetUser)
+  private static TmsKeys createTmsKeys(ResourceRequestUser rUser, TSystem system, String credTargetUser)
           throws TapisException
   {
     // Call TMS to generate the keypair and fingerprint
@@ -1534,6 +1570,24 @@ public class CredUtils
     String tmsHostAccount = credTargetUser;
     int numUses = -1;
     int ttlMinutes = -1;
+
+    Tenant tenant = TenantManager.getInstance().getTenant(system.getTenant());
+    String tenantId = tenant.getTenantId();
+    // Check for legacy use of TMS by checking if the tenant is in the legacy allow list
+    boolean useLegacy = RuntimeParameters.getInstance().getTmsAllowedTenants().contains(tenantId);
+    String tmsClient, tmsSecret, rpId, rpAccount;
+    if (useLegacy)
+    {
+      tmsClient = CredUtils.tmsClientId;
+      tmsSecret = CredUtils.tmsClientSecret;
+    }
+    else
+    {
+      tmsClient = tenant.getTmsClient();
+    }
+
+
+
     // TODO For now use pre-seeded test data
     String tmsClientId = "testclient1"; // TODO
     String tmsClientSecret = "secret1"; // TODO
@@ -2038,7 +2092,7 @@ public class CredUtils
     var sParms = new SKSecretReadParms(SecretType.System).setSecretName(TOP_LEVEL_SECRET_NAME);
 
     // Fill in systemId and targetUserPath for the path to the secret.
-    String targetUserPath = CredUtils.getTargetUserSecretPath(credTargetUser, isStatic);
+    String targetUserPath = getTargetUserSecretPath(credTargetUser, isStatic);
 
     // Set tenant, system and user associated with the secret.
     // These values are used to build the vault path to the secret.
