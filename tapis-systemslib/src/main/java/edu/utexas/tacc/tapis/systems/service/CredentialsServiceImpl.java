@@ -385,7 +385,7 @@ public class CredentialsServiceImpl
     boolean skipCheck = true; // We never check when generating globus tokens
     String hostLoginUser = credTargetUser;
     CredUtils.validateCreateCredReq(rUser, system, credForGlobus, credTargetUser, isStaticEffectiveUser,
-                                     false, null, null);
+                                     false, null);
     credUtils.createCredential(rUser, credForGlobus, system, credTargetUser, isStaticEffectiveUser, hostLoginUser,
                                skipCheck, false, null, null, null, op);
   }

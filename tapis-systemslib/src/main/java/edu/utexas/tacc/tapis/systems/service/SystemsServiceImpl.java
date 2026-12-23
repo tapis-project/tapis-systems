@@ -398,7 +398,7 @@ public class SystemsServiceImpl implements SystemsService
       {
         // Validate request.
         CredUtils.validateCreateCredReq(rUser, retSystem, verifiedCred, credTargetUser, isStaticEffUser,
-                                        createTmsKeysFalse, null, null);
+                                        createTmsKeysFalse, null);
         // Use internal method instead of public API to skip auth and other checks not needed here.
         // This is createSystem, so isStatic is true so credTargetUser and hostLoginUser are the eff user id.
         // Note that a CredInfo record will be created. NOTE: Never TMS, so no need be concerned with tms attributes.
